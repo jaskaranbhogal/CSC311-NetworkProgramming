@@ -4,6 +4,7 @@ import java.io.DataInputStream;
 import java.io.DataOutputStream;
 import java.io.EOFException;
 import java.io.IOException;
+import java.net.ConnectException;
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.net.ServerSocket;
@@ -26,6 +27,7 @@ final class ChatConnection implements AutoCloseable {
         return thread;
     });
     private volatile boolean closed;
+    private Thread receiverThread;
     private ServerSocket listener;
     private Socket socket;
     private volatile DataOutputStream output;
@@ -38,10 +40,11 @@ final class ChatConnection implements AutoCloseable {
         this.ready = ready;
     }
 
-    void start(boolean server) {
-        Thread thread = new Thread(() -> run(server), "chat-receiver");
-        thread.setDaemon(true);
-        thread.start();
+    synchronized void start(boolean server) {
+        if (closed || receiverThread != null) return;
+        receiverThread = new Thread(() -> run(server), "chat-receiver");
+        receiverThread.setDaemon(true);
+        receiverThread.start();
     }
 
     private void run(boolean server) {
@@ -59,7 +62,8 @@ final class ChatConnection implements AutoCloseable {
                     peer = serverSocket.accept();
                 }
             } else {
-                peer = new Socket();
+                peer = connectWithRetry();
+                if (peer == null) return;
             }
             synchronized (this) {
                 if (closed) {
@@ -68,7 +72,6 @@ final class ChatConnection implements AutoCloseable {
                 }
                 socket = peer;
             }
-            if (!server) peer.connect(new InetSocketAddress(HOST, PORT), 3000);
             DataInputStream input = new DataInputStream(peer.getInputStream());
             output = new DataOutputStream(peer.getOutputStream());
             status.accept("Connected on localhost");
@@ -82,6 +85,38 @@ final class ChatConnection implements AutoCloseable {
             close();
             ready.accept(false);
         }
+    }
+
+    private Socket connectWithRetry() throws IOException {
+        while (!closed) {
+            Socket attempt = new Socket();
+            synchronized (this) {
+                if (closed) {
+                    attempt.close();
+                    return null;
+                }
+                socket = attempt;
+            }
+
+            try {
+                attempt.connect(new InetSocketAddress(HOST, PORT), 1000);
+                return attempt;
+            } catch (ConnectException | java.net.SocketTimeoutException e) {
+                attempt.close();
+                if (closed) return null;
+                status.accept("Waiting for User 2... Retrying automatically");
+                try {
+                    Thread.sleep(1000);
+                } catch (InterruptedException interrupted) {
+                    Thread.currentThread().interrupt();
+                    return null;
+                }
+            } catch (IOException e) {
+                attempt.close();
+                throw e;
+            }
+        }
+        return null;
     }
 
     void send(String message) {
@@ -107,6 +142,9 @@ final class ChatConnection implements AutoCloseable {
         if (closed) return;
         closed = true;
         sender.shutdownNow();
+        if (receiverThread != null && receiverThread != Thread.currentThread()) {
+            receiverThread.interrupt();
+        }
         try {
             if (listener != null) listener.close();
         } catch (IOException ignored) { }
