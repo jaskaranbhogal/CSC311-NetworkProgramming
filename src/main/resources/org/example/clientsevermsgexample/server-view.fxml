@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<?import javafx.scene.control.*?>
+<?import javafx.scene.layout.*?>
+<?import javafx.scene.text.Font?>
+
+<AnchorPane fx:id="ap_main" prefHeight="372.0" prefWidth="467.0" xmlns="http://javafx.com/javafx/20.0.1"
+            xmlns:fx="http://javafx.com/fxml/1" fx:controller="org.example.clientsevermsgexample.ServerView">
+    <children>
+        <Button fx:id="button_send" disable="true" layoutX="404" layoutY="340" text="Send"/>
+        <TextField fx:id="tf_message" promptText="Type a message" layoutX="34.0" layoutY="340" prefHeight="26" prefWidth="361"/>
+        <ScrollPane fx:id="sp_main" fitToWidth="true" layoutX="30" layoutY="70" prefHeight="256" prefWidth="418">
+            <content>
+                <VBox fx:id="vbox_messages" spacing="8" style="-fx-padding: 10;" />
+            </content>
+        </ScrollPane>
+
+        <Label layoutX="114" layoutY="26" text="Messenger - User 2">
+            <font>
+                <Font name="Arial Rounded MT Bold" size="23"></Font>
+            </font>
+        </Label>
+        <Label fx:id="connectionStatus" layoutX="30" layoutY="48" text="Connecting..." />
+    </children>
+</AnchorPane>
